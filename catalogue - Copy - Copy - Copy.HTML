@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Product Catalog</title>
+<style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f5f5f5; }
+    header { background: #333; color: white; padding: 1rem; text-align: center; }
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; background: #fff; padding: 1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    .filters input, .filters select, .filters button { padding: 8px; font-size: 14px; }
+    .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; padding: 1rem; }
+    .card { background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+    .card img { width: 100%; height: 180px; object-fit: cover; }
+    .card-content { padding: 10px; flex: 1; }
+    .card h3 { margin: 0 0 10px; font-size: 16px; }
+    .card p { margin: 0; font-size: 14px; color: #555; }
+    .price { font-weight: bold; color: #e91e63; margin-top: 5px; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Product Catalog</h1>
+</header>
+
+<div class="filters">
+    <input type="text" id="search" placeholder="Search products...">
+    <select id="categoryFilter"><option value="">All Categories</option></select>
+    <input type="number" id="minPrice" placeholder="Min Price">
+    <input type="number" id="maxPrice" placeholder="Max Price">
+    <select id="sort">
+        <option value="">Sort by</option>
+        <option value="price-asc">Price: Low → High</option>
+        <option value="price-desc">Price: High → Low</option>
+        <option value="name-asc">Name: A → Z</option>
+        <option value="name-desc">Name: Z → A</option>
+    </select>
+    <button onclick="window.print()">Print to PDF</button>
+</div>
+
+<div class="catalog" id="catalog"></div>
+
+<script>
+const SHEET_CSV_URL =
+    "https://api.allorigins.win/raw?disableCache=true&url=" +
+    encodeURIComponent(
+        "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ7HNiVuAafFx44Q0PCFupC013hstJmWIsTrXIL8vxVTMOFHHp_ATdUhasPsG6tNx0g_ij5F2katsDN/pub?gid=0&single=true&output=csv"
+    ) +
+    "&cacheBuster=123" + Date.now();
+
+let products = [];
+
+async function fetchProducts() {
+    try {
+        const res = await fetch(SHEET_CSV_URL);
+        const text = await res.text();
+        const rows = text.trim().split("\n").map(r => r.split(","));
+        const headers = rows.shift().map(h => h.trim());
+        products = rows.map(r => {
+            let obj = {};
+            headers.forEach((h, i) => obj[h] = r[i] ? r[i].trim() : "");
+            obj.Price = parseFloat(obj.Price) || 0;
+            return obj;
+        });
+        populateCategories();
+        renderProducts(products);
+    } catch (err) {
+        console.error("Error loading products:", err);
+    }
+}
+
+function populateCategories() {
+    const catSelect = document.getElementById("categoryFilter");
+    const cats = [...new Set(products.map(p => p.Category).filter(Boolean))];
+    cats.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        catSelect.appendChild(opt);
+    });
+}
+
+function renderProducts(list) {
+    const container = document.getElementById("catalog");
+    container.innerHTML = "";
+    list.forEach(p => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+            <img src="${p.Image || 'https://via.placeholder.com/300x180'}" alt="${p.Name}">
+            <div class="card-content">
+                <h3>${p.Name}</h3>
+                <p>${p.Category || ''}</p>
+                <div class="price">$${p.Price.toFixed(2)}</div>
+            </div>
+        `;
+        container.appendChild(card);
+    });
+}
+
+function applyFilters() {
+    let list = [...products];
+    const search = document.getElementById("search").value.toLowerCase();
+    const category = document.getElementById("categoryFilter").value;
+    const minPrice = parseFloat(document.getElementById("minPrice").value) || 0;
+    const maxPrice = parseFloat(document.getElementById("maxPrice").value) || Infinity;
+    const sort = document.getElementById("sort").value;
+
+    if (search) list = list.filter(p => p.Name.toLowerCase().includes(search) || p.Category.toLowerCase().includes(search));
+    if (category) list = list.filter(p => p.Category === category);
+    list = list.filter(p => p.Price >= minPrice && p.Price <= maxPrice);
+
+    if (sort) {
+        if (sort === "price-asc") list.sort((a,b) => a.Price - b.Price);
+        if (sort === "price-desc") list.sort((a,b) => b.Price - a.Price);
+        if (sort === "name-asc") list.sort((a,b) => a.Name.localeCompare(b.Name));
+        if (sort === "name-desc") list.sort((a,b) => b.Name.localeCompare(a.Name));
+    }
+    renderProducts(list);
+}
+
+document.getElementById("search").addEventListener("input", applyFilters);
+document.getElementById("categoryFilter").addEventListener("change", applyFilters);
+document.getElementById("minPrice").addEventListener("input", applyFilters);
+document.getElementById("maxPrice").addEventListener("input", applyFilters);
+document.getElementById("sort").addEventListener("change", applyFilters);
+
+fetchProducts();
+</script>
+
+</body>
+</html>
